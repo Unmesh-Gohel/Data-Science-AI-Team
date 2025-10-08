@@ -1,0 +1,6 @@
+numpy>=1.24
+pandas>=2.0
+torch>=2.2
+autogen-agentchat>=0.2.0; python_version>='3.9'
+
+

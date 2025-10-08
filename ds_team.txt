@@ -1,0 +1,574 @@
+Data Science Agent Team:
+
+I want to build a data science toolkit using pytorch. This toolkit will be made of AI agents that will perform specific tasks. Using the AI agent descriptions below, I need you help is building this toolkit that can be used for any data science project.
+Data Science Team:
+1. Project Manager: this agent will manage the outputs from data engineer agent, data analyst agent, and machine learning agent.
+2. Data engineer agent: this agent will managed the ingesting, cleaning, and preparing the data for the ML engineer agent.
+3.  ML engineer agent: this agent will select and build the ml models to create analysis of the data.
+4. Data analyst agent: this agent will analysis the results from ML engineer agent and create visualizations and create a report from the analysis.
+
+
+import torch
+import torch.nn as nn
+import pandas as pd
+import numpy as np
+from typing import Dict, List, Any, Optional, Tuple
+from dataclasses import dataclass
+from enum import Enum
+import json
+from datetime import datetime
+
+
+class TaskStatus(Enum):
+    PENDING = "pending"
+    IN_PROGRESS = "in_progress"
+    COMPLETED = "completed"
+    FAILED = "failed"
+
+
+@dataclass
+class AgentOutput:
+    """Standard output format for all agents"""
+    agent_name: str
+    status: TaskStatus
+    data: Any
+    metadata: Dict[str, Any]
+    timestamp: str
+    message: str
+
+
+class BaseAgent:
+    """Base class for all AI agents"""
+    
+    def __init__(self, name: str):
+        self.name = name
+        self.history: List[AgentOutput] = []
+    
+    def log_output(self, status: TaskStatus, data: Any, metadata: Dict, message: str) -> AgentOutput:
+        """Log agent output"""
+        output = AgentOutput(
+            agent_name=self.name,
+            status=status,
+            data=data,
+            metadata=metadata,
+            timestamp=datetime.now().isoformat(),
+            message=message
+        )
+        self.history.append(output)
+        return output
+    
+    def execute(self, *args, **kwargs) -> AgentOutput:
+        """Execute agent task - to be overridden by subclasses"""
+        raise NotImplementedError
+
+
+class DataEngineerAgent(BaseAgent):
+    """Agent responsible for data ingestion, cleaning, and preparation"""
+    
+    def __init__(self):
+        super().__init__("Data Engineer")
+        self.processed_data = None
+        self.data_stats = {}
+    
+    def load_data(self, data_source: Any) -> pd.DataFrame:
+        """Load data from various sources"""
+        if isinstance(data_source, str):
+            # Assume CSV file path
+            df = pd.read_csv(data_source)
+        elif isinstance(data_source, pd.DataFrame):
+            df = data_source.copy()
+        elif isinstance(data_source, np.ndarray):
+            df = pd.DataFrame(data_source)
+        else:
+            raise ValueError("Unsupported data source type")
+        
+        return df
+    
+    def clean_data(self, df: pd.DataFrame) -> pd.DataFrame:
+        """Clean and preprocess data"""
+        # Remove duplicates
+        df = df.drop_duplicates()
+        
+        # Handle missing values
+        numeric_cols = df.select_dtypes(include=[np.number]).columns
+        df[numeric_cols] = df[numeric_cols].fillna(df[numeric_cols].mean())
+        
+        categorical_cols = df.select_dtypes(include=['object']).columns
+        df[categorical_cols] = df[categorical_cols].fillna(df[categorical_cols].mode().iloc[0] if len(df[categorical_cols].mode()) > 0 else 'Unknown')
+        
+        return df
+    
+    def prepare_features(self, df: pd.DataFrame, target_column: Optional[str] = None) -> Tuple[torch.Tensor, Optional[torch.Tensor]]:
+        """Prepare features for ML models"""
+        # Encode categorical variables
+        df_encoded = pd.get_dummies(df, drop_first=True)
+        
+        if target_column and target_column in df_encoded.columns:
+            X = df_encoded.drop(columns=[target_column])
+            y = df_encoded[target_column]
+            
+            # Convert to PyTorch tensors
+            X_tensor = torch.tensor(X.values, dtype=torch.float32)
+            y_tensor = torch.tensor(y.values, dtype=torch.float32)
+            
+            return X_tensor, y_tensor
+        else:
+            X_tensor = torch.tensor(df_encoded.values, dtype=torch.float32)
+            return X_tensor, None
+    
+    def execute(self, data_source: Any, target_column: Optional[str] = None) -> AgentOutput:
+        """Execute data engineering pipeline"""
+        try:
+            # Load data
+            df = self.load_data(data_source)
+            initial_shape = df.shape
+            
+            # Clean data
+            df_clean = self.clean_data(df)
+            
+            # Generate statistics
+            self.data_stats = {
+                'initial_shape': initial_shape,
+                'cleaned_shape': df_clean.shape,
+                'columns': list(df_clean.columns),
+                'dtypes': df_clean.dtypes.to_dict(),
+                'missing_values': df_clean.isnull().sum().to_dict(),
+                'numeric_summary': df_clean.describe().to_dict()
+            }
+            
+            # Prepare features
+            X, y = self.prepare_features(df_clean, target_column)
+            
+            self.processed_data = {
+                'X': X,
+                'y': y,
+                'dataframe': df_clean,
+                'feature_names': [col for col in df_clean.columns if col != target_column]
+            }
+            
+            return self.log_output(
+                status=TaskStatus.COMPLETED,
+                data=self.processed_data,
+                metadata=self.data_stats,
+                message=f"Data engineering completed. Shape: {df_clean.shape}"
+            )
+        
+        except Exception as e:
+            return self.log_output(
+                status=TaskStatus.FAILED,
+                data=None,
+                metadata={'error': str(e)},
+                message=f"Data engineering failed: {str(e)}"
+            )
+
+
+class MLEngineerAgent(BaseAgent):
+    """Agent responsible for selecting and building ML models"""
+    
+    def __init__(self):
+        super().__init__("ML Engineer")
+        self.models = {}
+        self.best_model = None
+        self.results = {}
+    
+    def create_neural_network(self, input_dim: int, hidden_dims: List[int], output_dim: int) -> nn.Module:
+        """Create a flexible neural network"""
+        layers = []
+        prev_dim = input_dim
+        
+        for hidden_dim in hidden_dims:
+            layers.append(nn.Linear(prev_dim, hidden_dim))
+            layers.append(nn.ReLU())
+            layers.append(nn.Dropout(0.2))
+            prev_dim = hidden_dim
+        
+        layers.append(nn.Linear(prev_dim, output_dim))
+        
+        return nn.Sequential(*layers)
+    
+    def train_model(self, model: nn.Module, X: torch.Tensor, y: torch.Tensor, 
+                   epochs: int = 100, lr: float = 0.001) -> Dict[str, Any]:
+        """Train a PyTorch model"""
+        optimizer = torch.optim.Adam(model.parameters(), lr=lr)
+        criterion = nn.MSELoss()
+        
+        losses = []
+        
+        for epoch in range(epochs):
+            optimizer.zero_grad()
+            predictions = model(X).squeeze()
+            loss = criterion(predictions, y)
+            loss.backward()
+            optimizer.step()
+            
+            losses.append(loss.item())
+            
+            if (epoch + 1) % 20 == 0:
+                print(f"Epoch {epoch+1}/{epochs}, Loss: {loss.item():.4f}")
+        
+        return {
+            'final_loss': losses[-1],
+            'loss_history': losses,
+            'epochs': epochs
+        }
+    
+    def evaluate_model(self, model: nn.Module, X: torch.Tensor, y: torch.Tensor) -> Dict[str, float]:
+        """Evaluate model performance"""
+        model.eval()
+        with torch.no_grad():
+            predictions = model(X).squeeze()
+            mse = nn.MSELoss()(predictions, y).item()
+            mae = torch.mean(torch.abs(predictions - y)).item()
+            
+            # R² score
+            ss_res = torch.sum((y - predictions) ** 2)
+            ss_tot = torch.sum((y - torch.mean(y)) ** 2)
+            r2 = 1 - (ss_res / ss_tot)
+        
+        return {
+            'mse': mse,
+            'mae': mae,
+            'r2_score': r2.item()
+        }
+    
+    def execute(self, data: Dict[str, Any], model_configs: Optional[List[Dict]] = None) -> AgentOutput:
+        """Execute ML model building and training"""
+        try:
+            X = data['X']
+            y = data['y']
+            
+            if y is None:
+                return self.log_output(
+                    status=TaskStatus.FAILED,
+                    data=None,
+                    metadata={},
+                    message="No target variable provided for supervised learning"
+                )
+            
+            # Default model configurations
+            if model_configs is None:
+                model_configs = [
+                    {'hidden_dims': [64, 32], 'lr': 0.001, 'epochs': 100},
+                    {'hidden_dims': [128, 64, 32], 'lr': 0.0005, 'epochs': 150},
+                    {'hidden_dims': [32, 16], 'lr': 0.002, 'epochs': 100}
+                ]
+            
+            input_dim = X.shape[1]
+            output_dim = 1
+            
+            best_score = float('-inf')
+            
+            for idx, config in enumerate(model_configs):
+                model_name = f"model_{idx+1}"
+                model = self.create_neural_network(
+                    input_dim=input_dim,
+                    hidden_dims=config['hidden_dims'],
+                    output_dim=output_dim
+                )
+                
+                # Train model
+                train_results = self.train_model(
+                    model, X, y,
+                    epochs=config.get('epochs', 100),
+                    lr=config.get('lr', 0.001)
+                )
+                
+                # Evaluate model
+                eval_results = self.evaluate_model(model, X, y)
+                
+                self.models[model_name] = model
+                self.results[model_name] = {
+                    'config': config,
+                    'training': train_results,
+                    'evaluation': eval_results
+                }
+                
+                # Track best model
+                if eval_results['r2_score'] > best_score:
+                    best_score = eval_results['r2_score']
+                    self.best_model = model_name
+            
+            return self.log_output(
+                status=TaskStatus.COMPLETED,
+                data={
+                    'models': self.models,
+                    'results': self.results,
+                    'best_model': self.best_model
+                },
+                metadata={
+                    'num_models': len(self.models),
+                    'best_model': self.best_model,
+                    'best_r2': best_score
+                },
+                message=f"ML training completed. Best model: {self.best_model} with R²: {best_score:.4f}"
+            )
+        
+        except Exception as e:
+            return self.log_output(
+                status=TaskStatus.FAILED,
+                data=None,
+                metadata={'error': str(e)},
+                message=f"ML training failed: {str(e)}"
+            )
+
+
+class DataAnalystAgent(BaseAgent):
+    """Agent responsible for analyzing results and creating reports"""
+    
+    def __init__(self):
+        super().__init__("Data Analyst")
+        self.analysis = {}
+        self.visualizations = {}
+    
+    def analyze_results(self, ml_results: Dict[str, Any], data_stats: Dict[str, Any]) -> Dict[str, Any]:
+        """Analyze ML results and data statistics"""
+        analysis = {
+            'model_comparison': {},
+            'best_model_details': {},
+            'data_insights': {}
+        }
+        
+        # Compare models
+        for model_name, results in ml_results['results'].items():
+            analysis['model_comparison'][model_name] = {
+                'r2_score': results['evaluation']['r2_score'],
+                'mse': results['evaluation']['mse'],
+                'mae': results['evaluation']['mae'],
+                'final_loss': results['training']['final_loss']
+            }
+        
+        # Best model details
+        best_model = ml_results['best_model']
+        analysis['best_model_details'] = {
+            'name': best_model,
+            'metrics': ml_results['results'][best_model]['evaluation'],
+            'config': ml_results['results'][best_model]['config']
+        }
+        
+        # Data insights
+        analysis['data_insights'] = {
+            'total_samples': data_stats['cleaned_shape'][0],
+            'total_features': data_stats['cleaned_shape'][1],
+            'data_quality': 'Good' if sum(data_stats['missing_values'].values()) == 0 else 'Fair'
+        }
+        
+        return analysis
+    
+    def generate_report(self, analysis: Dict[str, Any]) -> str:
+        """Generate a comprehensive text report"""
+        report = []
+        report.append("=" * 60)
+        report.append("DATA SCIENCE PROJECT REPORT")
+        report.append("=" * 60)
+        report.append(f"\nGenerated: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}\n")
+        
+        # Data Insights
+        report.append("\n1. DATA INSIGHTS")
+        report.append("-" * 60)
+        insights = analysis['data_insights']
+        report.append(f"Total Samples: {insights['total_samples']}")
+        report.append(f"Total Features: {insights['total_features']}")
+        report.append(f"Data Quality: {insights['data_quality']}")
+        
+        # Model Comparison
+        report.append("\n2. MODEL COMPARISON")
+        report.append("-" * 60)
+        for model_name, metrics in analysis['model_comparison'].items():
+            report.append(f"\n{model_name}:")
+            report.append(f"  R² Score: {metrics['r2_score']:.4f}")
+            report.append(f"  MSE: {metrics['mse']:.4f}")
+            report.append(f"  MAE: {metrics['mae']:.4f}")
+        
+        # Best Model
+        report.append("\n3. BEST MODEL")
+        report.append("-" * 60)
+        best = analysis['best_model_details']
+        report.append(f"Model: {best['name']}")
+        report.append(f"R² Score: {best['metrics']['r2_score']:.4f}")
+        report.append(f"MSE: {best['metrics']['mse']:.4f}")
+        report.append(f"MAE: {best['metrics']['mae']:.4f}")
+        report.append(f"\nConfiguration:")
+        report.append(f"  Hidden Layers: {best['config']['hidden_dims']}")
+        report.append(f"  Learning Rate: {best['config']['lr']}")
+        report.append(f"  Epochs: {best['config']['epochs']}")
+        
+        # Recommendations
+        report.append("\n4. RECOMMENDATIONS")
+        report.append("-" * 60)
+        r2 = best['metrics']['r2_score']
+        if r2 > 0.8:
+            report.append("✓ Excellent model performance")
+        elif r2 > 0.6:
+            report.append("• Good model performance - consider hyperparameter tuning")
+        else:
+            report.append("• Model needs improvement - try feature engineering")
+        
+        report.append("\n" + "=" * 60)
+        
+        return "\n".join(report)
+    
+    def execute(self, ml_output: AgentOutput, data_output: AgentOutput) -> AgentOutput:
+        """Execute analysis and reporting"""
+        try:
+            # Analyze results
+            self.analysis = self.analyze_results(
+                ml_results=ml_output.data,
+                data_stats=data_output.metadata
+            )
+            
+            # Generate report
+            report = self.generate_report(self.analysis)
+            
+            return self.log_output(
+                status=TaskStatus.COMPLETED,
+                data={
+                    'analysis': self.analysis,
+                    'report': report
+                },
+                metadata={
+                    'num_models_analyzed': len(self.analysis['model_comparison'])
+                },
+                message="Analysis and reporting completed successfully"
+            )
+        
+        except Exception as e:
+            return self.log_output(
+                status=TaskStatus.FAILED,
+                data=None,
+                metadata={'error': str(e)},
+                message=f"Analysis failed: {str(e)}"
+            )
+
+
+class ProjectManagerAgent(BaseAgent):
+    """Agent that orchestrates all other agents"""
+    
+    def __init__(self):
+        super().__init__("Project Manager")
+        self.data_engineer = DataEngineerAgent()
+        self.ml_engineer = MLEngineerAgent()
+        self.data_analyst = DataAnalystAgent()
+        self.project_results = {}
+    
+    def execute(self, data_source: Any, target_column: str, 
+                model_configs: Optional[List[Dict]] = None) -> AgentOutput:
+        """Execute complete data science pipeline"""
+        try:
+            print("\n" + "="*60)
+            print("STARTING DATA SCIENCE PROJECT")
+            print("="*60)
+            
+            # Step 1: Data Engineering
+            print("\n[1/3] Running Data Engineer Agent...")
+            data_output = self.data_engineer.execute(data_source, target_column)
+            
+            if data_output.status != TaskStatus.COMPLETED:
+                return self.log_output(
+                    status=TaskStatus.FAILED,
+                    data=None,
+                    metadata={'failed_at': 'data_engineering'},
+                    message="Project failed at data engineering stage"
+                )
+            
+            print(f"✓ {data_output.message}")
+            
+            # Step 2: ML Engineering
+            print("\n[2/3] Running ML Engineer Agent...")
+            ml_output = self.ml_engineer.execute(data_output.data, model_configs)
+            
+            if ml_output.status != TaskStatus.COMPLETED:
+                return self.log_output(
+                    status=TaskStatus.FAILED,
+                    data=None,
+                    metadata={'failed_at': 'ml_engineering'},
+                    message="Project failed at ML engineering stage"
+                )
+            
+            print(f"✓ {ml_output.message}")
+            
+            # Step 3: Data Analysis
+            print("\n[3/3] Running Data Analyst Agent...")
+            analyst_output = self.data_analyst.execute(ml_output, data_output)
+            
+            if analyst_output.status != TaskStatus.COMPLETED:
+                return self.log_output(
+                    status=TaskStatus.FAILED,
+                    data=None,
+                    metadata={'failed_at': 'analysis'},
+                    message="Project failed at analysis stage"
+                )
+            
+            print(f"✓ {analyst_output.message}")
+            
+            # Compile results
+            self.project_results = {
+                'data_engineering': data_output,
+                'ml_engineering': ml_output,
+                'analysis': analyst_output
+            }
+            
+            print("\n" + "="*60)
+            print("PROJECT COMPLETED SUCCESSFULLY")
+            print("="*60)
+            
+            # Print report
+            print("\n" + analyst_output.data['report'])
+            
+            return self.log_output(
+                status=TaskStatus.COMPLETED,
+                data=self.project_results,
+                metadata={
+                    'stages_completed': 3,
+                    'best_model': ml_output.metadata['best_model'],
+                    'best_r2': ml_output.metadata['best_r2']
+                },
+                message="Data science project completed successfully"
+            )
+        
+        except Exception as e:
+            return self.log_output(
+                status=TaskStatus.FAILED,
+                data=None,
+                metadata={'error': str(e)},
+                message=f"Project management failed: {str(e)}"
+            )
+
+
+# Example usage
+if __name__ == "__main__":
+    # Create sample dataset
+    np.random.seed(42)
+    n_samples = 1000
+    
+    # Generate synthetic data
+    X1 = np.random.randn(n_samples)
+    X2 = np.random.randn(n_samples)
+    X3 = np.random.randn(n_samples)
+    y = 2*X1 + 3*X2 - 1.5*X3 + np.random.randn(n_samples)*0.5
+    
+    df = pd.DataFrame({
+        'feature1': X1,
+        'feature2': X2,
+        'feature3': X3,
+        'target': y
+    })
+    
+    # Initialize project manager
+    pm = ProjectManagerAgent()
+    
+    # Run complete pipeline
+    result = pm.execute(
+        data_source=df,
+        target_column='target',
+        model_configs=[
+            {'hidden_dims': [64, 32], 'lr': 0.001, 'epochs': 100},
+            {'hidden_dims': [128, 64], 'lr': 0.0005, 'epochs': 100}
+        ]
+    )
+    
+    # Access individual agent outputs
+    if result.status == TaskStatus.COMPLETED:
+        print("\n\nAccess trained models:")
+        print(f"Best model: {pm.ml_engineer.best_model}")
+        print(f"Available models: {list(pm.ml_engineer.models.keys())}")
+
