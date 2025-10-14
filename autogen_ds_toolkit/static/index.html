@@ -1,0 +1,730 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Autogen DS Toolkit - Dataset Manager</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        :root {
+            --primary-color: #6366f1;
+            --primary-dark: #4f46e5;
+            --secondary-color: #8b5cf6;
+            --success-color: #10b981;
+            --danger-color: #ef4444;
+            --warning-color: #f59e0b;
+            --bg-color: #0f172a;
+            --card-bg: #1e293b;
+            --text-color: #f1f5f9;
+            --text-muted: #94a3b8;
+            --border-color: #334155;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+            background: linear-gradient(135deg, var(--bg-color) 0%, #1e293b 100%);
+            color: var(--text-color);
+            min-height: 100vh;
+            padding: 2rem;
+        }
+
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+        }
+
+        header {
+            text-align: center;
+            margin-bottom: 3rem;
+        }
+
+        h1 {
+            font-size: 2.5rem;
+            background: linear-gradient(135deg, var(--primary-color), var(--secondary-color));
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            margin-bottom: 0.5rem;
+        }
+
+        .subtitle {
+            color: var(--text-muted);
+            font-size: 1.1rem;
+        }
+
+        .upload-zone {
+            background: var(--card-bg);
+            border: 3px dashed var(--border-color);
+            border-radius: 1rem;
+            padding: 3rem;
+            text-align: center;
+            margin-bottom: 2rem;
+            transition: all 0.3s ease;
+            cursor: pointer;
+        }
+
+        .upload-zone:hover {
+            border-color: var(--primary-color);
+            background: rgba(99, 102, 241, 0.1);
+        }
+
+        .upload-zone.dragover {
+            border-color: var(--primary-color);
+            background: rgba(99, 102, 241, 0.2);
+            transform: scale(1.02);
+        }
+
+        .upload-icon {
+            font-size: 3rem;
+            margin-bottom: 1rem;
+        }
+
+        .upload-text {
+            font-size: 1.2rem;
+            margin-bottom: 0.5rem;
+        }
+
+        .upload-hint {
+            color: var(--text-muted);
+            font-size: 0.9rem;
+        }
+
+        .datasets-section {
+            margin-bottom: 2rem;
+        }
+
+        .section-title {
+            font-size: 1.5rem;
+            margin-bottom: 1rem;
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+
+        .datasets-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(350px, 1fr));
+            gap: 1.5rem;
+        }
+
+        .dataset-card {
+            background: var(--card-bg);
+            border: 1px solid var(--border-color);
+            border-radius: 0.75rem;
+            padding: 1.5rem;
+            transition: all 0.3s ease;
+        }
+
+        .dataset-card:hover {
+            transform: translateY(-4px);
+            box-shadow: 0 10px 30px rgba(99, 102, 241, 0.3);
+            border-color: var(--primary-color);
+        }
+
+        .dataset-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            margin-bottom: 1rem;
+        }
+
+        .dataset-name {
+            font-weight: 600;
+            font-size: 1.1rem;
+            color: var(--text-color);
+        }
+
+        .dataset-actions {
+            display: flex;
+            gap: 0.5rem;
+        }
+
+        .btn {
+            padding: 0.5rem 1rem;
+            border: none;
+            border-radius: 0.5rem;
+            cursor: pointer;
+            font-size: 0.9rem;
+            font-weight: 500;
+            transition: all 0.2s;
+        }
+
+        .btn-primary {
+            background: var(--primary-color);
+            color: white;
+        }
+
+        .btn-primary:hover {
+            background: var(--primary-dark);
+        }
+
+        .btn-danger {
+            background: var(--danger-color);
+            color: white;
+        }
+
+        .btn-danger:hover {
+            background: #dc2626;
+        }
+
+        .btn-small {
+            padding: 0.25rem 0.5rem;
+            font-size: 0.8rem;
+        }
+
+        .dataset-info {
+            display: flex;
+            gap: 1rem;
+            margin-bottom: 1rem;
+            color: var(--text-muted);
+            font-size: 0.9rem;
+        }
+
+        .dataset-columns {
+            margin-top: 1rem;
+        }
+
+        .columns-label {
+            font-size: 0.85rem;
+            color: var(--text-muted);
+            margin-bottom: 0.5rem;
+        }
+
+        .columns-list {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.5rem;
+        }
+
+        .column-tag {
+            background: rgba(99, 102, 241, 0.2);
+            color: var(--primary-color);
+            padding: 0.25rem 0.75rem;
+            border-radius: 1rem;
+            font-size: 0.8rem;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        .column-tag:hover {
+            background: rgba(99, 102, 241, 0.3);
+        }
+
+        .modal {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.7);
+            z-index: 1000;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .modal.active {
+            display: flex;
+        }
+
+        .modal-content {
+            background: var(--card-bg);
+            border-radius: 1rem;
+            padding: 2rem;
+            max-width: 600px;
+            width: 90%;
+            max-height: 80vh;
+            overflow-y: auto;
+        }
+
+        .modal-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 1.5rem;
+        }
+
+        .modal-title {
+            font-size: 1.5rem;
+        }
+
+        .close-btn {
+            background: none;
+            border: none;
+            color: var(--text-muted);
+            font-size: 1.5rem;
+            cursor: pointer;
+            padding: 0;
+            width: 2rem;
+            height: 2rem;
+        }
+
+        .close-btn:hover {
+            color: var(--text-color);
+        }
+
+        .form-group {
+            margin-bottom: 1.5rem;
+        }
+
+        .form-label {
+            display: block;
+            margin-bottom: 0.5rem;
+            font-weight: 500;
+        }
+
+        .form-select, .form-input {
+            width: 100%;
+            padding: 0.75rem;
+            background: var(--bg-color);
+            border: 1px solid var(--border-color);
+            border-radius: 0.5rem;
+            color: var(--text-color);
+            font-size: 1rem;
+        }
+
+        .form-select:focus, .form-input:focus {
+            outline: none;
+            border-color: var(--primary-color);
+        }
+
+        .loading {
+            text-align: center;
+            padding: 2rem;
+            color: var(--text-muted);
+        }
+
+        .spinner {
+            border: 3px solid var(--border-color);
+            border-top: 3px solid var(--primary-color);
+            border-radius: 50%;
+            width: 40px;
+            height: 40px;
+            animation: spin 1s linear infinite;
+            margin: 0 auto 1rem;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
+        .notification {
+            position: fixed;
+            top: 2rem;
+            right: 2rem;
+            background: var(--card-bg);
+            border: 1px solid var(--border-color);
+            border-radius: 0.75rem;
+            padding: 1rem 1.5rem;
+            max-width: 400px;
+            z-index: 2000;
+            animation: slideIn 0.3s ease;
+        }
+
+        @keyframes slideIn {
+            from {
+                transform: translateX(100%);
+                opacity: 0;
+            }
+            to {
+                transform: translateX(0);
+                opacity: 1;
+            }
+        }
+
+        .notification.success {
+            border-color: var(--success-color);
+        }
+
+        .notification.error {
+            border-color: var(--danger-color);
+        }
+
+        .pipeline-results {
+            background: var(--card-bg);
+            border: 1px solid var(--border-color);
+            border-radius: 0.75rem;
+            padding: 1.5rem;
+            margin-top: 1rem;
+        }
+
+        .result-item {
+            padding: 1rem;
+            background: rgba(99, 102, 241, 0.1);
+            border-radius: 0.5rem;
+            margin-bottom: 1rem;
+        }
+
+        .status-badge {
+            display: inline-block;
+            padding: 0.25rem 0.75rem;
+            border-radius: 1rem;
+            font-size: 0.8rem;
+            font-weight: 600;
+        }
+
+        .status-completed {
+            background: rgba(16, 185, 129, 0.2);
+            color: var(--success-color);
+        }
+
+        .status-failed {
+            background: rgba(239, 68, 68, 0.2);
+            color: var(--danger-color);
+        }
+
+        .preview-table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 1rem;
+        }
+
+        .preview-table th,
+        .preview-table td {
+            padding: 0.75rem;
+            text-align: left;
+            border-bottom: 1px solid var(--border-color);
+        }
+
+        .preview-table th {
+            background: rgba(99, 102, 241, 0.1);
+            font-weight: 600;
+        }
+
+        input[type="file"] {
+            display: none;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>🚀 Autogen DS Toolkit</h1>
+            <p class="subtitle">Drag & Drop your datasets to start your ML pipeline</p>
+        </header>
+
+        <div class="upload-zone" id="uploadZone">
+            <div class="upload-icon">📊</div>
+            <div class="upload-text">Drag & Drop your dataset here</div>
+            <div class="upload-hint">or click to browse (CSV, Excel, JSON)</div>
+            <input type="file" id="fileInput" accept=".csv,.xlsx,.xls,.json">
+        </div>
+
+        <div class="datasets-section">
+            <div class="section-title">
+                <span>📁</span>
+                <span>Your Datasets</span>
+            </div>
+            <div class="datasets-grid" id="datasetsGrid"></div>
+        </div>
+    </div>
+
+    <!-- Pipeline Modal -->
+    <div class="modal" id="pipelineModal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2 class="modal-title">Run ML Pipeline</h2>
+                <button class="close-btn" onclick="closePipelineModal()">×</button>
+            </div>
+            <div id="pipelineForm">
+                <div class="form-group">
+                    <label class="form-label">Dataset</label>
+                    <input type="text" class="form-input" id="pipelineDatasetName" readonly>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Target Column</label>
+                    <select class="form-select" id="targetColumn"></select>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Learning Rate</label>
+                    <input type="number" class="form-input" id="learningRate" value="0.001" step="0.0001">
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Epochs</label>
+                    <input type="number" class="form-input" id="epochs" value="50" step="1">
+                </div>
+                <button class="btn btn-primary" onclick="runPipeline()">Run Pipeline</button>
+            </div>
+            <div id="pipelineResults" style="display: none;">
+                <div class="pipeline-results"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Preview Modal -->
+    <div class="modal" id="previewModal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2 class="modal-title">Dataset Preview</h2>
+                <button class="close-btn" onclick="closePreviewModal()">×</button>
+            </div>
+            <div id="previewContent"></div>
+        </div>
+    </div>
+
+    <script>
+        let currentDatasetId = null;
+        let datasets = [];
+
+        // Upload zone functionality
+        const uploadZone = document.getElementById('uploadZone');
+        const fileInput = document.getElementById('fileInput');
+
+        uploadZone.addEventListener('click', () => fileInput.click());
+
+        uploadZone.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            uploadZone.classList.add('dragover');
+        });
+
+        uploadZone.addEventListener('dragleave', () => {
+            uploadZone.classList.remove('dragover');
+        });
+
+        uploadZone.addEventListener('drop', (e) => {
+            e.preventDefault();
+            uploadZone.classList.remove('dragover');
+            const files = e.dataTransfer.files;
+            if (files.length > 0) {
+                uploadFile(files[0]);
+            }
+        });
+
+        fileInput.addEventListener('change', (e) => {
+            if (e.target.files.length > 0) {
+                uploadFile(e.target.files[0]);
+            }
+        });
+
+        async function uploadFile(file) {
+            const formData = new FormData();
+            formData.append('file', file);
+
+            try {
+                showNotification('Uploading dataset...', 'info');
+                const response = await fetch('/api/upload', {
+                    method: 'POST',
+                    body: formData
+                });
+
+                const data = await response.json();
+                
+                if (data.success) {
+                    showNotification('Dataset uploaded successfully!', 'success');
+                    loadDatasets();
+                } else {
+                    showNotification('Upload failed', 'error');
+                }
+            } catch (error) {
+                showNotification('Error uploading file: ' + error.message, 'error');
+            }
+        }
+
+        async function loadDatasets() {
+            try {
+                const response = await fetch('/api/datasets');
+                const data = await response.json();
+                
+                if (data.success) {
+                    datasets = data.datasets;
+                    renderDatasets(datasets);
+                }
+            } catch (error) {
+                console.error('Error loading datasets:', error);
+            }
+        }
+
+        function renderDatasets(datasets) {
+            const grid = document.getElementById('datasetsGrid');
+            
+            if (datasets.length === 0) {
+                grid.innerHTML = '<p style="color: var(--text-muted); text-align: center; padding: 2rem;">No datasets uploaded yet. Drop a file to get started!</p>';
+                return;
+            }
+
+            grid.innerHTML = datasets.map(dataset => `
+                <div class="dataset-card">
+                    <div class="dataset-header">
+                        <div class="dataset-name">📄 ${dataset.filename}</div>
+                        <div class="dataset-actions">
+                            <button class="btn btn-small btn-primary" onclick="openPipelineModal('${dataset.id}')">Run Pipeline</button>
+                            <button class="btn btn-small btn-danger" onclick="deleteDataset('${dataset.id}')">Delete</button>
+                        </div>
+                    </div>
+                    <div class="dataset-info">
+                        <span>📊 ${dataset.rows} rows</span>
+                        <span>📋 ${dataset.columns} columns</span>
+                    </div>
+                    <div class="dataset-columns">
+                        <div class="columns-label">Columns:</div>
+                        <div class="columns-list">
+                            ${dataset.column_names.map(col => 
+                                `<span class="column-tag" onclick="showPreview('${dataset.id}')">${col}</span>`
+                            ).join('')}
+                        </div>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        async function deleteDataset(datasetId) {
+            if (!confirm('Are you sure you want to delete this dataset?')) return;
+
+            try {
+                const response = await fetch(`/api/datasets/${datasetId}`, {
+                    method: 'DELETE'
+                });
+
+                const data = await response.json();
+                
+                if (data.success) {
+                    showNotification('Dataset deleted successfully', 'success');
+                    loadDatasets();
+                }
+            } catch (error) {
+                showNotification('Error deleting dataset: ' + error.message, 'error');
+            }
+        }
+
+        function openPipelineModal(datasetId) {
+            currentDatasetId = datasetId;
+            const dataset = datasets.find(d => d.id === datasetId);
+            
+            if (dataset) {
+                document.getElementById('pipelineDatasetName').value = dataset.filename;
+                const targetSelect = document.getElementById('targetColumn');
+                targetSelect.innerHTML = dataset.column_names.map(col => 
+                    `<option value="${col}">${col}</option>`
+                ).join('');
+                
+                document.getElementById('pipelineModal').classList.add('active');
+                document.getElementById('pipelineResults').style.display = 'none';
+                document.getElementById('pipelineForm').style.display = 'block';
+            }
+        }
+
+        function closePipelineModal() {
+            document.getElementById('pipelineModal').classList.remove('active');
+        }
+
+        function closePreviewModal() {
+            document.getElementById('previewModal').classList.remove('active');
+        }
+
+        async function runPipeline() {
+            const targetColumn = document.getElementById('targetColumn').value;
+            const lr = parseFloat(document.getElementById('learningRate').value);
+            const epochs = parseInt(document.getElementById('epochs').value);
+
+            try {
+                document.getElementById('pipelineForm').innerHTML = '<div class="loading"><div class="spinner"></div><p>Running pipeline...</p></div>';
+
+                const response = await fetch('/api/pipeline/run', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({
+                        dataset_id: currentDatasetId,
+                        target_column: targetColumn,
+                        model_configs: [{
+                            hidden_dims: [64, 32],
+                            lr: lr,
+                            epochs: epochs
+                        }]
+                    })
+                });
+
+                const data = await response.json();
+                
+                if (data.success) {
+                    displayPipelineResults(data.result);
+                } else {
+                    showNotification('Pipeline failed', 'error');
+                }
+            } catch (error) {
+                showNotification('Error running pipeline: ' + error.message, 'error');
+            }
+        }
+
+        function displayPipelineResults(result) {
+            const resultsDiv = document.getElementById('pipelineResults');
+            const statusClass = result.status === 'COMPLETED' ? 'status-completed' : 'status-failed';
+            
+            let html = `
+                <div class="result-item">
+                    <h3>Pipeline Results</h3>
+                    <p><strong>Status:</strong> <span class="status-badge ${statusClass}">${result.status}</span></p>
+                    <p><strong>Message:</strong> ${result.message}</p>
+                    <p><strong>Target Column:</strong> ${result.target_column}</p>
+            `;
+
+            if (result.analysis) {
+                html += `
+                    <h4 style="margin-top: 1rem;">Analysis Report</h4>
+                    <pre style="background: var(--bg-color); padding: 1rem; border-radius: 0.5rem; overflow-x: auto;">${JSON.stringify(result.analysis, null, 2)}</pre>
+                `;
+            }
+
+            html += '</div>';
+            
+            resultsDiv.innerHTML = html;
+            resultsDiv.style.display = 'block';
+            document.getElementById('pipelineForm').style.display = 'none';
+            
+            showNotification('Pipeline completed!', 'success');
+        }
+
+        async function showPreview(datasetId) {
+            const dataset = datasets.find(d => d.id === datasetId);
+            
+            if (dataset && dataset.preview) {
+                const previewContent = document.getElementById('previewContent');
+                
+                const columns = dataset.column_names;
+                const rows = dataset.preview;
+                
+                let tableHtml = '<table class="preview-table"><thead><tr>';
+                columns.forEach(col => {
+                    tableHtml += `<th>${col}</th>`;
+                });
+                tableHtml += '</tr></thead><tbody>';
+                
+                rows.forEach(row => {
+                    tableHtml += '<tr>';
+                    columns.forEach(col => {
+                        tableHtml += `<td>${row[col] ?? ''}</td>`;
+                    });
+                    tableHtml += '</tr>';
+                });
+                
+                tableHtml += '</tbody></table>';
+                previewContent.innerHTML = tableHtml;
+                
+                document.getElementById('previewModal').classList.add('active');
+            }
+        }
+
+        function showNotification(message, type = 'info') {
+            const notification = document.createElement('div');
+            notification.className = `notification ${type}`;
+            notification.textContent = message;
+            document.body.appendChild(notification);
+
+            setTimeout(() => {
+                notification.remove();
+            }, 3000);
+        }
+
+        // Load datasets on page load
+        loadDatasets();
+    </script>
+</body>
+</html>
+
+
