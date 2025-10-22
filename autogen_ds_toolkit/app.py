@@ -53,10 +53,20 @@ async def root():
 @app.post("/api/upload")
 async def upload_dataset(file: UploadFile = File(...)):
     """Upload a dataset file (CSV, Excel, JSON)."""
+    # File size limit: 100MB
+    MAX_FILE_SIZE = 100 * 1024 * 1024  # 100MB in bytes
+
     try:
         # Read file content
         contents = await file.read()
-        
+
+        # Validate file size
+        if len(contents) > MAX_FILE_SIZE:
+            raise HTTPException(
+                status_code=413,
+                detail=f"File too large. Maximum size: {MAX_FILE_SIZE / (1024*1024):.0f}MB"
+            )
+
         # Determine file type and parse
         file_extension = Path(file.filename).suffix.lower()
         
